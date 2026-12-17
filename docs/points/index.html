@@ -1,10 +1,13 @@
 <!doctype html>
 <!--
   The points page (served from the GitHub repo's docs/points by GitHub Pages): a points
-  link, ?add=250&key=..., opens it, and it passes the points on to BMO Buddy on this PC as
-  bmo-buddy://points?add=250&key=...&visit=... (see src/main/points.js). visit is made
-  here, once per visit, and kept in this page's address: the automatic try and the button
-  send the same one, and so does a reload, so a visit's points are only added once.
+  link opens it, and it passes the points on to BMO Buddy on this PC (see
+  src/main/points.js). A one-time link, ?add=250&code=...&sig=... (made by the link maker,
+  ./maker), is passed on as bmo-buddy://points?add=250&code=...&sig=..., and BMO takes
+  each code once. A reusable link, ?add=250&key=..., is passed on as
+  bmo-buddy://points?add=250&key=...&visit=..., with visit made here, once per visit. A
+  visit id is kept in this page's address either way: the automatic try is made once per
+  visit, not again on a reload, and a reusable link's points are only added once a visit.
   Nothing is loaded from anywhere else, and nothing is sent anywhere but to the app.
 -->
 <html lang="en">
@@ -36,13 +39,16 @@
   <p id="text">If your browser asks, choose <b>Open</b>.</p>
   <a class="open" id="open" hidden>Open BMO Buddy</a>
   <p class="small" id="help">Nothing happened? Press the button. BMO Buddy has to be on this PC.</p>
+  <p class="small" id="once" hidden>This link works once.</p>
 </main>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const q = new URLSearchParams(location.search);
-  const add = q.get('add') || '', key = q.get('key') || '';
-  if (!/^[1-9][0-9]{0,5}$/.test(add) || !/^[A-Za-z0-9]{1,64}$/.test(key)) {
+  const add = q.get('add') || '', key = q.get('key') || '', code = q.get('code') || '', sig = q.get('sig') || '';
+  // A one-time link (a code and its signature) or a reusable one (a key).
+  const once = /^[A-Za-z0-9_-]{16,43}$/.test(code) && /^[A-Za-z0-9_-]{86}$/.test(sig);
+  if (!/^[1-9][0-9]{0,5}$/.test(add) || !(once || /^[A-Za-z0-9]{1,64}$/.test(key))) {
     $('title').textContent = "This points link isn't complete.";
     $('text').textContent = 'Copy the whole link and try again.';
     $('help').hidden = true;
@@ -58,10 +64,11 @@
     q.set('visit', visit);
     history.replaceState(null, '', location.pathname + '?' + q.toString());
   }
-  const link = 'bmo-buddy://points?' + new URLSearchParams({ add, key, visit }).toString();
+  const link = 'bmo-buddy://points?' + new URLSearchParams(once ? { add, code, sig } : { add, key, visit }).toString();
   const open = $('open');
   open.href = link;
   open.hidden = false;
+  $('once').hidden = !once;
   if (fresh) setTimeout(() => { location.href = link; }, 400);
   else $('title').textContent = 'Points for BMO Buddy';
 })();
