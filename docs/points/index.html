@@ -5,9 +5,10 @@
   src/main/points.js). A one-time link, ?add=250&code=...&sig=... (made by the link maker,
   ./maker), is passed on as bmo-buddy://points?add=250&code=...&sig=..., and BMO takes
   each code once. A reusable link, ?add=250&key=..., is passed on as
-  bmo-buddy://points?add=250&key=...&visit=..., with visit made here, once per visit. A
-  visit id is kept in this page's address either way: the automatic try is made once per
-  visit, not again on a reload, and a reusable link's points are only added once a visit.
+  bmo-buddy://points?add=250&key=...&visit=..., with visit made here, once per visit (a
+  click on the link), and the start of it shown as that click's code. A visit id is kept
+  in this page's address either way: the automatic try is made once per visit, not again
+  on a reload, and a reusable link's points are only added once a visit.
   Nothing is loaded from anywhere else, and nothing is sent anywhere but to the app.
 -->
 <html lang="en">
@@ -68,7 +69,9 @@
   const open = $('open');
   open.href = link;
   open.hidden = false;
-  $('once').hidden = !once;
+  const shown = (visit.slice(0, 4) + '-' + visit.slice(4, 8)).toUpperCase();
+  $('once').textContent = once ? 'This link works once.' : `This click's code: ${shown}. It works once.`;
+  $('once').hidden = false;
   if (fresh) setTimeout(() => { location.href = link; }, 400);
   else $('title').textContent = 'Points for BMO Buddy';
 })();
