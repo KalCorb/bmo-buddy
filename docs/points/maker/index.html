@@ -1,0 +1,136 @@
+<!doctype html>
+<!--
+  The grown-ups' points link maker (served from the GitHub repo's docs/points/maker by
+  GitHub Pages). Its private address ends #<the secret half of the points key> (Ed25519):
+  a browser never sends what's after # to the server, and this page sends nothing
+  anywhere. Each press of an amount gives a new one-time points link for the points page
+  (../): ?add=250&code=<a new random code>&sig=<the signature of "bmo-buddy:points:250:
+  <code>">. BMO checks the signature with the key's public half (src/main/points.js) and
+  takes each code once. A link is made ahead for each amount, so a press can copy it
+  straight away (some browsers only let a page copy during the press itself).
+  Nothing is loaded from anywhere else.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BMO Buddy points link maker</title>
+<style>
+  html { background: #3f9e8a; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px/1.5 Consolas, "Courier New", monospace; color: #1e2b2a; }
+  main { box-sizing: border-box; background: #c9f8d2; border: 6px solid #1e2b2a; box-shadow: 10px 10px 0 #1e2b2a; padding: 24px 22px 18px; margin: 24px 0; width: min(480px, calc(100vw - 44px)); text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 8px 0; }
+  .amounts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0 8px; }
+  button { font: inherit; font-weight: 800; color: #1e2b2a; background: #fff; border: 4px solid #1e2b2a; box-shadow: 5px 5px 0 #1e2b2a; padding: 10px 8px; cursor: pointer; }
+  button:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 #1e2b2a; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .amounts button { font-size: 26px; background: #f2678a; color: #fff; }
+  .amounts button .star { color: #e0b23a; -webkit-text-stroke: 2px #1e2b2a; paint-order: stroke fill; }
+  .made { margin-top: 18px; padding-top: 12px; border-top: 4px dashed #1e2b2a; }
+  .made h2 { font-size: 20px; margin: 0 0 8px; }
+  textarea { box-sizing: border-box; width: 100%; font: 13px/1.4 Consolas, "Courier New", monospace; color: #1e2b2a; background: #fff; border: 3px solid #1e2b2a; padding: 8px; resize: none; word-break: break-all; }
+  .row { display: flex; gap: 12px; justify-content: center; margin: 10px 0 4px; }
+  .row button { font-size: 18px; min-width: 110px; }
+  .status { font-weight: 800; min-height: 1.5em; }
+  .small { font-size: 13px; opacity: 0.8; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Points link maker</h1>
+  <p id="text">Tap an amount to make a new link. Each link works once.</p>
+  <div class="amounts" id="amounts">
+    <button data-add="50" disabled><span class="star">&#9733;</span> 50</button>
+    <button data-add="250" disabled><span class="star">&#9733;</span> 250</button>
+    <button data-add="500" disabled><span class="star">&#9733;</span> 500</button>
+    <button data-add="1000" disabled><span class="star">&#9733;</span> 1000</button>
+  </div>
+  <section class="made" id="made" hidden>
+    <h2 id="made-title"></h2>
+    <textarea id="link" rows="5" readonly aria-label="The new link"></textarea>
+    <div class="row">
+      <button id="copy">Copy</button>
+      <button id="share" hidden>Share</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <p class="small">Paste it into the reward. Once it's been used, make a new one here.</p>
+  </section>
+  <p class="small" id="keep">Keep this page's address private: anyone with it can make points.</p>
+</main>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const X = 'k_KIJdUHM0P9CmK8o6oQIby3SWPQrJG4CGtxwMmdD-c'; // the key's public half (BMO has it too)
+  const ED = { name: 'Ed25519' };
+  const fail = (title, text) => {
+    $('title').textContent = title;
+    $('text').textContent = text;
+    $('amounts').hidden = true;
+    $('keep').hidden = true;
+  };
+  const d = location.hash.slice(1);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(d)) return fail('This page needs its private address.', "Open the link maker from the whole address you were given (with the part after #).");
+  if (!window.crypto?.subtle) return fail("This browser can't make links.", 'Open this page in an up-to-date Chrome, Safari, Edge or Firefox.');
+
+  // The key, checked against its public half (a wrong secret would make links BMO turns down).
+  let key;
+  try {
+    key = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: X, d }, ED, false, ['sign']);
+    const pub = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: X }, ED, false, ['verify']);
+    const probe = new TextEncoder().encode('bmo-buddy:check');
+    if (!await crypto.subtle.verify(ED, pub, await crypto.subtle.sign(ED, key, probe), probe)) throw new Error('not this key');
+  } catch (err) {
+    return /not this key|data/i.test(String(err?.message || err))
+      ? fail("This address doesn't fit.", 'Open the link maker from the whole address you were given.')
+      : fail("This browser can't make links.", 'Open this page in an up-to-date Chrome, Safari, Edge or Firefox.');
+  }
+
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const page = new URL('../', location.href);
+  page.search = ''; page.hash = '';
+  const make = async (add) => {
+    const code = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    const sig = b64url(new Uint8Array(await crypto.subtle.sign(ED, key, new TextEncoder().encode(`bmo-buddy:points:${add}:${code}`))));
+    return `${page.href}?add=${add}&code=${code}&sig=${sig}`;
+  };
+
+  // One link ready for each amount; a press shows (and copies) it and makes the next.
+  const ready = {};
+  const buttons = [...document.querySelectorAll('#amounts button')];
+  await Promise.all(buttons.map(async (b) => { ready[b.dataset.add] = await make(b.dataset.add); b.disabled = false; }));
+
+  const status = (text) => { $('status').textContent = text; };
+  const copy = (link) => {
+    try {
+      navigator.clipboard.writeText(link).then(() => status('Copied! It works once.'), () => status('Press Copy, or copy it from the box.'));
+    } catch { status('Press Copy, or copy it from the box.'); }
+  };
+  let shown = '';
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      const add = b.dataset.add;
+      shown = ready[add];
+      ready[add] = null;
+      $('made').hidden = false;
+      $('made-title').textContent = `New +${add} link`;
+      $('link').value = shown;
+      status('');
+      copy(shown);
+      b.disabled = true;
+      make(add).then((link) => { ready[add] = link; b.disabled = false; });
+    });
+  }
+  $('copy').addEventListener('click', () => { $('link').select(); copy(shown); });
+  if (navigator.share) {
+    $('share').hidden = false;
+    $('share').addEventListener('click', () => navigator.share({ url: shown }).catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
